@@ -58,10 +58,16 @@ export function saveSettings(s: Settings): void {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage unavailable */ }
 }
 
-/** Bits per pixel per frame for the master recording. */
-const BPP: Record<Quality, number> = { standard: 0.06, high: 0.1, max: 0.16 };
+/** Target video bitrate at 1920×1080 / 30 fps. Screen content compresses well. */
+const BASE_1080P30: Record<Quality, number> = { standard: 3e6, high: 5e6, max: 9e6 };
 
+/**
+ * Bitrate grows slower than pixel count and frame rate (bigger frames and more
+ * frames are each more compressible), so long sessions stay a sensible size.
+ * High @ 1080p30 ≈ 38 MB/min, @ 2560×1600 ≈ 60 MB/min.
+ */
 export function videoBitrate(width: number, height: number, fps: number, q: Quality): number {
-  const bps = width * height * Math.max(fps, 10) * BPP[q];
-  return Math.round(Math.min(60e6, Math.max(2e6, bps)));
+  const pixels = (width * height) / (1920 * 1080);
+  const bps = BASE_1080P30[q] * Math.pow(pixels, 0.75) * Math.pow(Math.max(fps, 5) / 30, 0.6);
+  return Math.round(Math.min(50e6, Math.max(1.5e6, bps)));
 }
