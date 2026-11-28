@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' file: blob: mediastream:">
+  <title>Baltee Records</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+      <symbol id="i-window" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+      <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9.5a3.5 3.5 0 0 1 0 5M18.5 7a7 7 0 0 1 0 10"/></symbol>
+      <symbol id="i-record" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></symbol>
+      <symbol id="i-library" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4-2.5z"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.7.3-1 .8-1 1.5v.3M12 17h.01"/></symbol>
+      <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></symbol>
+      <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 11h6"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></symbol>
+      <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12M7.5 10.5 12 15l4.5-4.5M5 20h14"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="titlebar">
+    <div class="brand"><img src="icon.svg" alt="" width="22" height="22"><span>Baltee<b>Records</b></span></div>
+  </div>
+
+  <div class="shell">
+    <nav class="rail" id="rail">
+      <button class="nav on" data-nav="record"><svg class="ico"><use href="#i-record"/></svg><span>Record</span></button>
+      <button class="nav" data-nav="library"><svg class="ico"><use href="#i-library"/></svg><span>Library</span></button>
+      <button class="nav" data-nav="help"><svg class="ico"><use href="#i-help"/></svg><span>Help</span></button>
+      <div class="rail-foot" id="encoderTag" title="Used for 1080p and 4K exports"></div>
+    </nav>
+
+    <main class="views">
+      <!-- ============ READY / CONFIGURE ============ -->
+      <section class="view" id="view-record">
+        <div class="banner" id="recoverBanner" hidden>
+          <span><b>A recording wasn't finished</b> (the app closed while recording). You can still recover it.</span>
+          <button class="btn small" id="recoverGo">Go to Library</button>
+        </div>
+        <div class="record-grid">
+          <div class="col-main">
+            <header class="view-head">
+              <h1>New recording</h1>
+              <p>Pick what to capture, check your voice, then hit record.</p>
+            </header>
+
+            <div class="card source-card">
+              <button class="source-thumb" id="sourceThumbBtn" title="Choose what to record">
+                <img id="sourceThumb" alt="">
+                <div class="frame-guide" id="frameGuide" hidden></div>
+                <div class="source-empty" id="sourceEmpty">
+                  <svg class="ico xl"><use href="#i-monitor"/></svg>
+                  <span>Choose a screen or window</span>
+                </div>
+              </button>
+              <div class="source-meta">
+                <div class="source-name">
+                  <span class="eyebrow" id="sourceKind">Source</span>
+                  <strong id="sourceName">Nothing selected</strong>
+                </div>
+                <button class="btn" id="changeSource"><svg class="ico"><use href="#i-monitor"/></svg>Change source</button>
+              </div>
+            </div>
+
+            <div class="card rec-bar">
+              <button class="rec-btn" id="recBtn" aria-label="Start recording"><span></span></button>
+              <div class="rec-text">
+                <strong>Start recording</strong>
+                <span>Stop any time with <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>S</kbd> or the floating bar.</span>
+              </div>
+              <div class="estimate">
+                <b id="estimate">≈ 45 MB / min</b>
+                <small id="estimateSub">1920 × 1080 · 30 fps</small>
+              </div>
+            </div>
+            <div class="tiles">
+              <div class="card tile" data-on="mic">
+                <div class="tile-head">
+                  <span class="tile-icon"><svg class="ico"><use href="#i-mic"/></svg></span>
+                  <div><b>Microphone</b><small id="micStatus">Off</small></div>
+                  <label class="switch"><input type="checkbox" data-setting="mic"><i></i></label>
+                </div>
+                <div class="tile-body" data-show="mic">
+                  <select id="micSelect" data-setting="micId"></select>
+                  <div class="meter" data-meter="mic"><i></i></div>
+                  <small class="hint" id="micHint">Say something — the bar should reach the green zone.</small>
+                </div>
+              </div>
+              <div class="card tile" data-on="sys">
+                <div class="tile-head">
+                  <span class="tile-icon"><svg class="ico"><use href="#i-speaker"/></svg></span>
+                  <div><b>System sound</b><small id="sysStatus">Off</small></div>
+                  <label class="switch"><input type="checkbox" data-setting="sys"><i></i></label>
+                </div>
+                <div class="tile-body" data-show="sys">
+                  <p class="hint">Records what your PC plays — videos, Zoom/Meet participants, music.</p>
+                  <small class="hint dim">Tip: wear headphones so their voices don't echo into your mic.</small>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          <aside class="col-side card settings">
+            <section class="group">
+              <h3>Motion</h3>
+              <div class="seg grid2" data-setting="fps">
+                <button data-value="60"><b>Extra smooth</b><small>60 fps · fast motion</small></button>
+                <button data-value="30"><b>Smooth</b><small>30 fps · best for teaching</small></button>
+                <button data-value="15"><b>Light</b><small>15 fps · smaller files</small></button>
+                <button data-value="5"><b>Slides</b><small>5 fps · step-by-step</small></button>
+              </div>
+            </section>
+
+            <section class="group">
+              <h3>Framing</h3>
+              <div class="seg chips" data-setting="aspect">
+                <button data-value="source"><i class="ar" style="--w:18px;--h:12px"></i>Full</button>
+                <button data-value="16:9"><i class="ar" style="--w:18px;--h:10px"></i>16:9</button>
+                <button data-value="9:16"><i class="ar" style="--w:9px;--h:16px"></i>9:16</button>
+                <button data-value="1:1"><i class="ar" style="--w:13px;--h:13px"></i>1:1</button>
+                <button data-value="4:3"><i class="ar" style="--w:16px;--h:12px"></i>4:3</button>
+              </div>
+              <label class="switch-row">
+                <span><b>Zoom controls</b><small>Zoom in on details while you record</small></span>
+                <span class="switch"><input type="checkbox" data-setting="zoom"><i></i></span>
+              </label>
+              <label class="switch-row" data-show="zoom">
+                <span><b>Zoom follows mouse</b><small>Pans smoothly to your cursor (screens only)</small></span>
+                <span class="switch"><input type="checkbox" data-setting="follow"><i></i></span>
+              </label>
+            </section>
+
+            <section class="group">
+              <h3>Voice</h3>
+              <label class="switch-row">
+                <span><b>Noise suppression</b><small>Removes fans, traffic, keyboard hiss</small></span>
+                <span class="switch"><input type="checkbox" data-setting="noise"><i></i></span>
+              </label>
+              <label class="switch-row">
+                <span><b>Echo cancellation</b><small>Stops speaker sound looping back</small></span>
+                <span class="switch"><input type="checkbox" data-setting="echo"><i></i></span>
+              </label>
+              <label class="switch-row">
+                <span><b>Auto volume</b><small>Keeps your voice at a steady level</small></span>
+                <span class="switch"><input type="checkbox" data-setting="agc"><i></i></span>
+              </label>
+              <label class="switch-row">
+                <span><b>Voice enhance</b><small>Cuts rumble, adds clarity, evens loud & soft</small></span>
+                <span class="switch"><input type="checkbox" data-setting="enhance"><i></i></span>
+              </label>
+              <div class="slider-row">
+                <span>Mic volume</span>
+                <input type="range" min="0" max="200" step="5" data-setting="micVol">
+                <output id="micVolOut">100%</output>
+              </div>
+              <div class="slider-row">
+                <span>System volume</span>
+                <input type="range" min="0" max="150" step="5" data-setting="sysVol">
+                <output id="sysVolOut">80%</output>
+              </div>
+            </section>
+
+            <section class="group">
+              <h3>Recording</h3>
+              <div class="seg chips three" data-setting="quality">
+                <button data-value="standard">Standard</button>
+                <button data-value="high">High</button>
+                <button data-value="max">Maximum</button>
+              </div>
+              <label class="switch-row">
+                <span><b>3-second countdown</b><small>Time to get ready</small></span>
+                <span class="switch"><input type="checkbox" data-setting="countdown"><i></i></span>
+              </label>
+              <label class="switch-row">
+                <span><b>Hide app while recording</b><small>Use the floating bar to control it</small></span>
+                <span class="switch"><input type="checkbox" data-setting="hide"><i></i></span>
+              </label>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ============ RECORDING ============ -->
+      <section class="view" id="view-live" hidden>
+        <div class="live">
+          <div class="live-stage" id="liveStage">
+            <video id="liveVideo" muted playsinline autoplay></video>
+            <div class="live-badge" id="liveBadge"><span class="dot"></span><span id="liveState">REC</span><b id="liveTimer">00:00</b></div>
+            <div class="zoom-pill" id="zoomPill">1.0×</div>
+            <div class="live-size" id="liveSize">0 MB</div>
+          </div>
+          <div class="card live-controls">
+            <div class="ctl zoom-ctl" id="zoomCtl">
+              <button class="btn icon" id="zoomOut" title="Zoom out (Ctrl+Alt+↓)"><svg class="ico"><use href="#i-zoom-out"/></svg></button>
+              <input type="range" id="zoomSlider" min="1" max="4" step="0.05" value="1" aria-label="Zoom">
+              <button class="btn icon" id="zoomIn" title="Zoom in (Ctrl+Alt+↑)"><svg class="ico"><use href="#i-zoom-in"/></svg></button>
+              <button class="btn small ghost" id="zoomReset" title="Ctrl+Alt+0">Reset</button>
+              <button class="btn small toggle" id="followBtn" title="Ctrl+Alt+F"><svg class="ico"><use href="#i-target"/></svg>Follow mouse</button>
+            </div>
+            <div class="ctl meters">
+              <div class="meter-row"><svg class="ico"><use href="#i-mic"/></svg><div class="meter" data-meter="mic"><i></i></div></div>
+              <div class="meter-row"><svg class="ico"><use href="#i-speaker"/></svg><div class="meter" data-meter="sys"><i></i></div></div>
+            </div>
+            <div class="ctl">
+              <button class="btn big" id="pauseBtn"><svg class="ico"><use href="#i-pause"/></svg><span>Pause</span></button>
+              <button class="btn big danger" id="stopBtn"><svg class="ico"><use href="#i-stop"/></svg><span>Stop</span></button>
+            </div>
+          </div>
+          <p class="live-hint">Click the preview to zoom into that spot · <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>P</kbd> pause · <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>S</kbd> stop · <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>↑</kbd>/<kbd>↓</kbd> zoom · <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>0</kbd> reset</p>
+        </div>
+      </section>
+
+      <!-- ============ SAVING ============ -->
+      <section class="view center" id="view-saving" hidden>
+        <div class="saving">
+          <div class="spinner"></div>
+          <h2>Saving your recording…</h2>
+          <p>Making the file seekable and ready to play anywhere.</p>
+          <div class="progress"><i id="saveBar"></i></div>
+        </div>
+      </section>
+
+      <!-- ============ PREVIEW & EXPORT ============ -->
+      <section class="view" id="view-preview" hidden>
+        <div class="preview-grid">
+          <div class="preview-main">
+            <div class="preview-top">
+              <button class="btn ghost small" id="backBtn"><svg class="ico"><use href="#i-back"/></svg>Back</button>
+              <h1 id="previewTitle">Recording</h1>
+            </div>
+            <div class="player"><video id="previewVideo" controls playsinline preload="metadata"></video></div>
+            <div class="facts" id="previewFacts"></div>
+          </div>
+
+          <aside class="card export-panel">
+            <div class="saved-note"><svg class="ico"><use href="#i-check"/></svg><span>Saved to <b>Videos › Baltee Records</b></span></div>
+            <h2>Export</h2>
+            <div class="exp-cards" id="expCards">
+              <label class="exp-card">
+                <input type="radio" name="preset" value="original">
+                <div><b>Original</b><small>Exactly as recorded · instant</small></div>
+                <span class="size" id="sizeOriginal"></span>
+              </label>
+              <label class="exp-card">
+                <input type="radio" name="preset" value="1080p">
+                <div><b>1080p Space-saver</b><small>Crisp Full HD · great for sharing</small></div>
+                <span class="size" id="size1080"></span>
+              </label>
+              <label class="exp-card">
+                <input type="radio" name="preset" value="4k">
+                <div><b>4K Ultra</b><small>Maximum sharpness & detail</small></div>
+                <span class="size" id="size4k"></span>
+              </label>
+            </div>
+            <div class="field" id="speedField">
+              <span>Speed</span>
+              <select id="speedSel">
+                <option value="1">Normal (1×)</option>
+                <option value="1.25">Slightly faster (1.25×)</option>
+                <option value="1.5">Faster (1.5×)</option>
+                <option value="2">Double (2×)</option>
+                <option value="8">Time-lapse (8×, no sound)</option>
+              </select>
+            </div>
+            <p class="note" id="exportNote" hidden></p>
+            <button class="btn primary wide" id="exportBtn"><svg class="ico"><use href="#i-export"/></svg><span id="exportLabel">Export 1080p</span></button>
+
+            <div class="job" id="jobBox" hidden>
+              <div class="job-head"><span id="jobStage">Preparing…</span><span id="jobPct">0%</span></div>
+              <div class="progress"><i id="jobBar"></i></div>
+              <div class="job-foot"><span id="jobEta"></span><button class="link" id="jobCancel">Cancel</button></div>
+            </div>
+
+            <div class="done" id="doneBox" hidden>
+              <div><svg class="ico"><use href="#i-check"/></svg><span id="doneText">Exported</span></div>
+              <div class="row-btns">
+                <button class="btn small" id="donePlay"><svg class="ico"><use href="#i-play"/></svg>Play</button>
+                <button class="btn small" id="doneReveal"><svg class="ico"><use href="#i-folder"/></svg>Show in folder</button>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+            <div class="row-btns">
+              <button class="btn small ghost" id="revealBtn"><svg class="ico"><use href="#i-folder"/></svg>Show in folder</button>
+              <button class="btn small ghost danger" id="deleteBtn"><svg class="ico"><use href="#i-trash"/></svg>Delete</button>
+            </div>
+            <button class="btn wide rec-again" id="newRecBtn"><span class="mini-dot"></span>New recording</button>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ============ LIBRARY ============ -->
+      <section class="view" id="view-library" hidden>
+        <header class="view-head row">
+          <div><h1>Library</h1><p>Everything you've recorded or exported.</p></div>
+          <div class="row-btns">
+            <button class="btn" id="libRefresh"><svg class="ico"><use href="#i-refresh"/></svg>Refresh</button>
+            <button class="btn" id="libFolder"><svg class="ico"><use href="#i-folder"/></svg>Open folder</button>
+          </div>
+        </header>
+        <div class="lib-grid" id="libGrid"></div>
+        <div class="empty" id="libEmpty" hidden>
+          <svg class="ico xl"><use href="#i-library"/></svg>
+          <h3>No recordings yet</h3>
+          <p>Your recordings will appear here.</p>
+        </div>
+      </section>
+
+      <!-- ============ HELP ============ -->
+      <section class="view" id="view-help" hidden>
+        <header class="view-head"><h1>Help & tips</h1><p>Get studio-clean recordings every time.</p></header>
+        <div class="help-grid">
+          <div class="card help-card">
+            <h3>For the clearest voice</h3>
+            <ul>
+              <li>Use a headset or USB mic if you have one, about a hand's width from your mouth.</li>
+              <li>Wear headphones when recording calls, so other people's voices don't echo into your mic.</li>
+              <li>Keep <b>Noise suppression</b> and <b>Voice enhance</b> on. Check that the meter reaches the green zone, not red.</li>
+            </ul>
+          </div>
+          <div class="card help-card">
+            <h3>For the sharpest picture</h3>
+            <ul>
+              <li>Record your <b>Entire screen</b> with <b>Smooth (30 fps)</b> and <b>High</b> quality for teaching.</li>
+              <li>Use <b>Zoom</b> to make small text readable. Click the preview, or press <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>↑</kbd>.</li>
+              <li>Export <b>1080p</b> to share or upload, and <b>4K</b> when detail matters most.</li>
+            </ul>
+          </div>
+          <div class="card help-card">
+            <h3>Shortcuts (work from any app)</h3>
+            <table class="keys">
+              <tr><td><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>S</kbd></td><td>Stop recording</td></tr>
+              <tr><td><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>P</kbd></td><td>Pause / resume</td></tr>
+              <tr><td><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>↑</kbd> <kbd>↓</kbd></td><td>Zoom in / out</td></tr>
+              <tr><td><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>0</kbd></td><td>Reset zoom</td></tr>
+              <tr><td><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>F</kbd></td><td>Zoom follows mouse on/off</td></tr>
+            </table>
+          </div>
+          <div class="card help-card">
+            <h3>Your files are safe</h3>
+            <ul>
+              <li>Recordings are written to disk every second, to <b>Videos › Baltee Records</b>.</li>
+              <li>If the PC or app crashes, open the <b>Library</b> to recover the unfinished recording.</li>
+              <li>The floating control bar never appears in your video.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Source picker -->
+  <div class="modal-backdrop" id="picker" hidden>
+    <div class="modal wide" role="dialog" aria-labelledby="pickerTitle">
+      <div class="modal-head">
+        <h2 id="pickerTitle">What do you want to record?</h2>
+        <div class="seg chips tabs" id="pickerTabs">
+          <button data-tab="screen" class="on"><svg class="ico"><use href="#i-monitor"/></svg>Screens</button>
+          <button data-tab="window"><svg class="ico"><use href="#i-window"/></svg>Windows</button>
+        </div>
+        <button class="btn icon ghost" id="pickerRefresh" title="Refresh"><svg class="ico"><use href="#i-refresh"/></svg></button>
+      </div>
+      <div class="picker-grid" id="pickerGrid"></div>
+      <div class="modal-foot">
+        <small class="hint">Recording a whole screen gives you zoom-follows-mouse and is the most reliable.</small>
+        <button class="btn" id="pickerCancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm -->
+  <div class="modal-backdrop" id="confirm" hidden>
+    <div class="modal small" role="alertdialog" aria-labelledby="confirmTitle">
+      <h2 id="confirmTitle"></h2>
+      <p id="confirmBody"></p>
+      <div class="modal-foot end">
+        <button class="btn" id="confirmCancel">Cancel</button>
+        <button class="btn primary" id="confirmOk">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Countdown -->
+  <div class="countdown" id="countdown" hidden>
+    <div class="count-ring"><span id="countNum">3</span></div>
+    <p>Recording starts in a moment… <kbd>Esc</kbd> to cancel</p>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

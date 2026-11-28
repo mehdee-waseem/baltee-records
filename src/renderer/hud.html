@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+  <title>Baltee Records HUD</title>
+  <style>
+    :root { color-scheme: dark; }
+    html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font: 13px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #eef1f6; user-select: none; }
+    .bar {
+      position: absolute; inset: 4px;
+      display: flex; align-items: center; gap: 8px;
+      padding: 0 8px 0 6px;
+      border-radius: 16px;
+      background: rgba(18, 21, 27, .94);
+      border: 1px solid #2c3340;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+    }
+    .grip { -webkit-app-region: drag; display: flex; align-items: center; gap: 9px; height: 100%; padding: 0 6px; cursor: move; }
+    .grip::before { content: ""; width: 6px; height: 22px; opacity: .45; background: radial-gradient(circle, #9aa3b2 1.2px, transparent 1.6px) 0 0 / 6px 6px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #ff4b5c; box-shadow: 0 0 0 4px rgba(255, 75, 92, .25); animation: pulse 1.4s infinite; }
+    .paused .dot { background: #f7b955; box-shadow: 0 0 0 4px rgba(247, 185, 85, .25); animation: none; }
+    @keyframes pulse { 50% { opacity: .35; } }
+    .time { font: 600 15px "Cascadia Mono", Consolas, monospace; min-width: 62px; }
+    .meter { width: 54px; height: 6px; border-radius: 9px; background: #262c37; overflow: hidden; }
+    .meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #22b892, #3ddc97 70%, #f7b955 88%, #ff4b5c); background-size: 54px 100%; }
+    .sep { width: 1px; height: 26px; background: #2c3340; }
+    button {
+      -webkit-app-region: no-drag;
+      height: 34px; min-width: 34px; padding: 0 8px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: 0; border-radius: 10px;
+      background: transparent; color: #c9cfda; cursor: pointer;
+      font-family: inherit; font-weight: 600; font-size: 12.5px;
+    }
+    button:hover { background: #232934; color: #fff; }
+    button.stop { background: #ff4b5c; color: #fff; padding: 0 12px; }
+    button.stop:hover { background: #e23447; }
+    button.on { color: #2fd4b4; background: rgba(47, 212, 180, .12); }
+    .zoom { font: 600 12px "Cascadia Mono", Consolas, monospace; min-width: 38px; text-align: center; color: #9aa3b2; }
+    svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .no-zoom .z { display: none; }
+  </style>
+</head>
+<body>
+  <div class="bar" id="bar">
+    <div class="grip" title="Drag to move"><span class="dot"></span><span class="time" id="time">00:00</span></div>
+    <div class="meter" title="Microphone level"><i id="lvl"></i></div>
+    <span class="sep"></span>
+    <button class="z" id="zout" title="Zoom out (Ctrl+Alt+↓)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 11h6"/></svg></button>
+    <span class="zoom z" id="zoom">1×</span>
+    <button class="z" id="zin" title="Zoom in (Ctrl+Alt+↑)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg></button>
+    <button class="z" id="follow" title="Zoom follows mouse (Ctrl+Alt+F)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></svg></button>
+    <span class="sep z"></span>
+    <button id="pause" title="Pause / resume (Ctrl+Alt+P)"><svg viewBox="0 0 24 24"><path id="pauseIcon" d="M9 6v12M15 6v12"/></svg></button>
+    <button class="stop" id="stop" title="Stop (Ctrl+Alt+S)"><svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg>Stop</button>
+  </div>
+  <script type="module" src="hud.js"></script>
+</body>
+</html>
