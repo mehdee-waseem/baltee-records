@@ -31,6 +31,7 @@
       <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
       <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+      <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2.5V18h15.5M2.5 6H18v15.5"/></symbol>
     </defs>
   </svg>
 
@@ -61,14 +62,26 @@
             </header>
 
             <div class="card source-card">
-              <button class="source-thumb" id="sourceThumbBtn" title="Choose what to record">
+              <div class="source-thumb" id="sourceThumbBtn" role="button" tabindex="0" title="Choose what to record">
                 <img id="sourceThumb" alt="">
                 <div class="frame-guide" id="frameGuide" hidden></div>
+                <div class="crop-layer" id="cropLayer" hidden>
+                  <div class="crop-box" id="cropBox">
+                    <span class="crop-size" id="cropSize"></span>
+                    <i data-h="nw"></i><i data-h="n"></i><i data-h="ne"></i><i data-h="e"></i>
+                    <i data-h="se"></i><i data-h="s"></i><i data-h="sw"></i><i data-h="w"></i>
+                  </div>
+                </div>
                 <div class="source-empty" id="sourceEmpty">
                   <svg class="ico xl"><use href="#i-monitor"/></svg>
                   <span>Choose a screen or window</span>
                 </div>
-              </button>
+              </div>
+              <div class="crop-hint" id="cropHint" hidden>
+                <svg class="ico"><use href="#i-crop"/></svg>
+                <span><b>Custom frame:</b> drag the box to move it, drag its edges or corners to resize, or draw a new box anywhere.</span>
+                <button class="btn small ghost" id="cropReset">Reset</button>
+              </div>
               <div class="source-meta">
                 <div class="source-name">
                   <span class="eyebrow" id="sourceKind">Source</span>
@@ -120,12 +133,14 @@
           <aside class="col-side card settings">
             <section class="group">
               <h3>Motion</h3>
-              <div class="seg grid2" data-setting="fps">
-                <button data-value="60"><b>Extra smooth</b><small>60 fps · fast motion</small></button>
-                <button data-value="30"><b>Smooth</b><small>30 fps · best for teaching</small></button>
-                <button data-value="15"><b>Light</b><small>15 fps · smaller files</small></button>
-                <button data-value="5"><b>Slides</b><small>5 fps · step-by-step</small></button>
+              <div class="seg fps-row" data-setting="fps">
+                <button data-value="60"><b>60</b><small>fps</small></button>
+                <button data-value="30"><b>30</b><small>fps</small></button>
+                <button data-value="25"><b>25</b><small>fps</small><em>Best</em></button>
+                <button data-value="15"><b>15</b><small>fps</small></button>
+                <button data-value="5"><b>5</b><small>fps</small></button>
               </div>
+              <p class="fps-hint"><b id="fpsName">Balanced</b> <span id="fpsHint"></span></p>
             </section>
 
             <section class="group">
@@ -136,6 +151,7 @@
                 <button data-value="9:16"><i class="ar" style="--w:9px;--h:16px"></i>9:16</button>
                 <button data-value="1:1"><i class="ar" style="--w:13px;--h:13px"></i>1:1</button>
                 <button data-value="4:3"><i class="ar" style="--w:16px;--h:12px"></i>4:3</button>
+                <button data-value="custom"><svg class="ico sm"><use href="#i-crop"/></svg>Custom</button>
               </div>
               <label class="switch-row">
                 <span><b>Zoom controls</b><small>Zoom in on details while you record</small></span>
@@ -185,6 +201,10 @@
                 <button data-value="max">Maximum</button>
               </div>
               <label class="switch-row">
+                <span><b>Smart shrink</b><small>Much smaller files after recording, same picture & voice</small></span>
+                <span class="switch"><input type="checkbox" data-setting="shrink"><i></i></span>
+              </label>
+              <label class="switch-row">
                 <span><b>3-second countdown</b><small>Time to get ready</small></span>
                 <span class="switch"><input type="checkbox" data-setting="countdown"><i></i></span>
               </label>
@@ -231,9 +251,11 @@
       <section class="view center" id="view-saving" hidden>
         <div class="saving">
           <div class="spinner"></div>
-          <h2>Saving your recording…</h2>
-          <p>Making the file seekable and ready to play anywhere.</p>
+          <h2 id="saveTitle">Saving your recording…</h2>
+          <p id="saveText">Making the file seekable and ready to play anywhere.</p>
           <div class="progress"><i id="saveBar"></i></div>
+          <div class="save-meta"><span id="savePct">0%</span><span id="saveEta"></span></div>
+          <button class="btn small ghost" id="skipShrink" hidden>Skip, keep the full-size file</button>
         </div>
       </section>
 

@@ -3,11 +3,15 @@
 import { AudioEngine } from './audio.js';
 import { Compositor, cropSize, MAX_ZOOM } from './compositor.js';
 import { Recorder } from './recorder.js';
-import { loadSettings, saveSettings, videoBitrate, type Settings } from './settings.js';
+import {
+  DEFAULT_RECT, FPS_INFO, loadSettings, saveSettings, videoBitrate, type Rect, type Settings,
+} from './settings.js';
 import {
   $, $$, confirmDialog, errMsg, fmtBytes, fmtDate, fmtEta, fmtTime, h, toast,
 } from './util.js';
-import type { ExportPreset, HudCommand, RecordingInfo, SourceInfo } from '../shared/types.js';
+import type {
+  ExportPreset, FinalizeProgress, HudCommand, RecordingInfo, SourceInfo,
+} from '../shared/types.js';
 
 const api = window.baltee;
 const S: Settings = loadSettings();
@@ -178,15 +182,135 @@ function sourceSize(): { width: number; height: number } {
 
 function updateEstimate(): void {
   const { width, height } = sourceSize();
-  const out = cropSize(width, height, S.aspect);
+  const out = cropSize(width, height, S.aspect, S.customRect);
   const bps = videoBitrate(out.width, out.height, S.fps, S.quality) + 192_000;
   const mbPerMin = (bps * 60) / 8 / 1e6;
-  $('#estimate').textContent = `≈ ${mbPerMin < 10 ? mbPerMin.toFixed(1) : Math.round(mbPerMin)} MB / min`;
-  $('#estimateSub').textContent = `${out.width} × ${out.height} · ${S.fps} fps${currentSource?.kind === 'window' ? ' (approx.)' : ''}`;
+  const fmt = (n: number) => (n < 10 ? n.toFixed(1) : String(Math.round(n)));
+  $('#estimate').textContent = S.shrink
+    ? `≈ ${fmt(mbPerMin * 0.3)}–${fmt(mbPerMin * 0.6)} MB / min`
+    : `≈ ${fmt(mbPerMin)} MB / min`;
+  $('#estimateSub').textContent = `${out.width} × ${out.height} · ${S.fps} fps${S.shrink ? ' · after Smart shrink' : ''}`;
+  const info = FPS_INFO[S.fps];
+  if (info) {
+    $('#fpsName').textContent = `${info.name}:`;
+    $('#fpsHint').textContent = info.hint;
+  }
 }
+
+// ---- custom framing editor (drag on the source preview)
+
+const MIN_CROP = 0.05;
+type CropMode = 'move' | 'new' | 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se';
+let cropDrag: { mode: CropMode; px: number; py: number; start: Rect; pointerId: number } | null = null;
+
+/** Places the crop layer exactly over the letterboxed thumbnail image. */
+function layoutCropLayer(): void {
+  const layer = $('#cropLayer');
+  const box = $('#sourceThumbBtn');
+  const img = $<HTMLImageElement>('#sourceThumb');
+  const { width, height } = sourceSize();
+  const iw = img.naturalWidth || width;
+  const ih = img.naturalHeight || height;
+  const scale = Math.min(box.clientWidth / iw, box.clientHeight / ih);
+  const w = iw * scale;
+  const hgt = ih * scale;
+  layer.style.left = `${(box.clientWidth - w) / 2}px`;
+  layer.style.top = `${(box.clientHeight - hgt) / 2}px`;
+  layer.style.width = `${w}px`;
+  layer.style.height = `${hgt}px`;
+}
+
+function renderCropBox(): void {
+  const r = S.customRect;
+  const el = $('#cropBox');
+  el.style.left = `${r.x * 100}%`;
+  el.style.top = `${r.y * 100}%`;
+  el.style.width = `${r.w * 100}%`;
+  el.style.height = `${r.h * 100}%`;
+  const { width, height } = sourceSize();
+  const out = cropSize(width, height, 'custom', r);
+  $('#cropSize').textContent = `${out.width} × ${out.height}`;
+}
+
+function cropPoint(e: PointerEvent): { x: number; y: number } {
+  const rect = $('#cropLayer').getBoundingClientRect();
+  return {
+    x: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
+    y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)),
+  };
+}
+
+function applyCropDrag(e: PointerEvent): void {
+  if (!cropDrag) return;
+  const p = cropPoint(e);
+  const s = cropDrag.start;
+  const dx = p.x - cropDrag.px;
+  const dy = p.y - cropDrag.py;
+  const c = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  let { x, y, w, h: ht } = s;
+  const mode = cropDrag.mode;
+  if (mode === 'move') {
+    x = c(s.x + dx, 0, 1 - s.w);
+    y = c(s.y + dy, 0, 1 - s.h);
+  } else if (mode === 'new') {
+    x = Math.min(cropDrag.px, p.x);
+    y = Math.min(cropDrag.py, p.y);
+    w = Math.abs(p.x - cropDrag.px);
+    ht = Math.abs(p.y - cropDrag.py);
+  } else {
+    if (mode.includes('w')) { x = c(s.x + dx, 0, s.x + s.w - MIN_CROP); w = s.x + s.w - x; }
+    if (mode.includes('e')) { w = c(s.w + dx, MIN_CROP, 1 - s.x); }
+    if (mode.includes('n')) { y = c(s.y + dy, 0, s.y + s.h - MIN_CROP); ht = s.y + s.h - y; }
+    if (mode.includes('s')) { ht = c(s.h + dy, MIN_CROP, 1 - s.y); }
+  }
+  S.customRect = { x, y, w, h: ht };
+  renderCropBox();
+}
+
+$('#cropLayer').addEventListener('pointerdown', (e) => {
+  if (S.aspect !== 'custom' || e.button !== 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const target = e.target as HTMLElement;
+  const handle = target.dataset.h as CropMode | undefined;
+  const mode: CropMode = handle ?? (target.closest('#cropBox') ? 'move' : 'new');
+  const p = cropPoint(e);
+  cropDrag = { mode, px: p.x, py: p.y, start: { ...S.customRect }, pointerId: e.pointerId };
+  $('#cropLayer').setPointerCapture(e.pointerId);
+});
+$('#cropLayer').addEventListener('pointermove', (e) => { if (cropDrag?.pointerId === e.pointerId) applyCropDrag(e); });
+const endCropDrag = (e: PointerEvent) => {
+  if (!cropDrag || cropDrag.pointerId !== e.pointerId) return;
+  const start = cropDrag.start;
+  cropDrag = null;
+  if (S.customRect.w < MIN_CROP || S.customRect.h < MIN_CROP) S.customRect = start; // a click, not a box
+  saveSettings(S);
+  renderCropBox();
+  updateEstimate();
+};
+$('#cropLayer').addEventListener('pointerup', endCropDrag);
+$('#cropLayer').addEventListener('pointercancel', endCropDrag);
+$('#cropLayer').addEventListener('click', (e) => e.stopPropagation());
+$('#cropReset').addEventListener('click', () => {
+  S.customRect = { ...DEFAULT_RECT };
+  saveSettings(S);
+  renderCropBox();
+  updateEstimate();
+});
 
 function updateFrameGuide(): void {
   const guide = $('#frameGuide');
+  const custom = S.aspect === 'custom' && !!currentSource;
+  $('#cropLayer').hidden = !custom;
+  $('#cropHint').hidden = !custom;
+  $('#sourceThumbBtn').classList.toggle('cropping', custom);
+  $('#sourceThumbBtn').title = custom ? 'Drag to choose the part of the screen to record' : 'Choose what to record';
+  if (custom) {
+    guide.hidden = true;
+    layoutCropLayer();
+    renderCropBox();
+    return;
+  }
   if (S.aspect === 'source' || !currentSource) { guide.hidden = true; return; }
   const { width, height } = sourceSize();
   const out = cropSize(width, height, S.aspect);
@@ -269,7 +393,11 @@ async function openPicker(): Promise<void> {
 }
 
 $('#changeSource').addEventListener('click', () => void openPicker());
-$('#sourceThumbBtn').addEventListener('click', () => void openPicker());
+$('#sourceThumbBtn').addEventListener('click', () => { if (S.aspect !== 'custom') void openPicker(); });
+$('#sourceThumbBtn').addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && S.aspect !== 'custom') { e.preventDefault(); void openPicker(); }
+});
+$<HTMLImageElement>('#sourceThumb').addEventListener('load', updateFrameGuide);
 $('#pickerCancel').addEventListener('click', () => { $('#picker').hidden = true; });
 $('#pickerRefresh').addEventListener('click', () => void openPicker());
 $('#picker').addEventListener('click', (e) => { if (e.target === $('#picker')) $('#picker').hidden = true; });
@@ -340,7 +468,9 @@ async function startRecording(): Promise<void> {
     const wantComp = S.zoom || S.aspect !== 'source';
     let comp: Compositor | null = null;
     if (wantComp && Compositor.supported()) {
-      comp = await Compositor.create(videoTrack, S.fps, S.aspect, S.follow && fresh.kind === 'screen');
+      comp = await Compositor.create(videoTrack, {
+        fps: S.fps, aspect: S.aspect, rect: S.customRect, follow: S.follow && fresh.kind === 'screen',
+      });
     } else if (wantComp) {
       toast('Zoom & framing are not available here — recording the full source.', 'warn');
     }
@@ -461,15 +591,20 @@ async function stopRecording(): Promise<void> {
   s.stopping = true;
   clearInterval(s.ticker);
   await api.setRecordingMode(false, { hideWindow: false, followCursor: false });
-  $<HTMLElement>('#saveBar').style.width = '0%';
+  resetSavingView();
   showView('saving');
   try {
     await s.recorder.stop();
     const { width, height } = s;
     s.started = false; // file is complete; teardown must not delete it
     await teardown(false);
-    const info = await s.recorder.finish({ width, height });
-    toast('Saved to Videos › Baltee Records', 'ok');
+    const info = await s.recorder.finish({ width, height, quality: S.quality, shrink: S.shrink });
+    if (info.shrunkFrom) {
+      const saved = Math.round((1 - info.sizeBytes / info.shrunkFrom) * 100);
+      toast(`Saved · Smart shrink: ${fmtBytes(info.shrunkFrom)} → ${fmtBytes(info.sizeBytes)} (${saved}% smaller)`, 'ok', 7000);
+    } else {
+      toast('Saved to Videos › Baltee Records', 'ok');
+    }
     await openPreview(info);
   } catch (e) {
     await teardown(false);
@@ -512,7 +647,31 @@ $('#liveStage').addEventListener('click', (e) => {
 });
 
 api.onCursor((p) => live?.comp?.setCursor(p.x, p.y));
-api.onFinalizeProgress((p) => { $<HTMLElement>('#saveBar').style.width = `${p.toFixed(1)}%`; });
+function resetSavingView(): void {
+  $('#saveTitle').textContent = 'Saving your recording…';
+  $('#saveText').textContent = 'Making the file seekable and ready to play anywhere.';
+  $<HTMLElement>('#saveBar').style.width = '0%';
+  $('#savePct').textContent = '';
+  $('#saveEta').textContent = '';
+  $('#skipShrink').hidden = true;
+}
+
+api.onFinalizeProgress((p: FinalizeProgress) => {
+  if (p.stage === 'shrink') {
+    $('#saveTitle').textContent = 'Smart shrink: making the file smaller…';
+    $('#saveText').textContent = `Same resolution, motion and voice; only wasted space is removed. Using your ${p.engine ?? 'PC'}.`;
+    $('#skipShrink').hidden = false;
+  }
+  $<HTMLElement>('#saveBar').style.width = `${p.percent.toFixed(1)}%`;
+  $('#savePct').textContent = `${Math.floor(p.percent)}%`;
+  $('#saveEta').textContent = fmtEta(p.etaSec);
+});
+
+$('#skipShrink').addEventListener('click', () => {
+  $<HTMLButtonElement>('#skipShrink').hidden = true;
+  $('#saveTitle').textContent = 'Keeping the full-size file…';
+  void api.recSkipShrink();
+});
 
 api.onHudCommand((cmd: HudCommand) => {
   if (!live) return;
@@ -735,7 +894,7 @@ function libCard(item: RecordingInfo): HTMLElement {
 
   const go = async () => {
     if (!item.recoverable) { await openPreview(item); return; }
-    $<HTMLElement>('#saveBar').style.width = '0%';
+    resetSavingView();
     showView('saving');
     try {
       const fixed = await api.libraryRecover(item.path);

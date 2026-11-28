@@ -21,6 +21,12 @@ const PRELOAD = path.join(__dirname, 'preload.js');
 const ICON = path.join(__dirname, '..', '..', 'assets', 'icon.png');
 
 app.setAppUserModelId('com.baltee.records');
+if (process.env.BALTEE_SMOKE_DIR) {
+  // Self-test runs with its own settings and recordings folder, never the user's.
+  const root = path.resolve(process.env.BALTEE_SMOKE_DIR);
+  app.setPath('userData', path.join(root, 'userdata'));
+  process.env.BALTEE_RECORDINGS_DIR ??= path.join(root, 'recordings');
+}
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 let mainWin: BrowserWindow | null = null;
@@ -186,6 +192,7 @@ function registerIpc(): void {
   ipcMain.handle('rec:abort', (_e, id: string) => store.abort(id));
   ipcMain.handle('rec:finish', (e, id: string, meta: FinishMeta) =>
     store.finish(id, meta, (p) => e.sender.send('rec:finalize-progress', p)));
+  ipcMain.handle('rec:skip-shrink', () => store.skipShrink());
 
   ipcMain.handle('rec:mode', (_e, on: boolean, opts: { hideWindow: boolean; followCursor: boolean }) => {
     if (!mainWin) return;

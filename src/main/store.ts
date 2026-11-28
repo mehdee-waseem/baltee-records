@@ -7,8 +7,11 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
-import { probe, runFfmpeg } from './ffmpeg';
-import type { FinishMeta, RecordingInfo } from '../shared/types';
+import type { ChildProcess } from 'node:child_process';
+import { detectEncoder, probe, runFfmpeg, shrinkArgs } from './ffmpeg';
+import type { FinalizeProgress, FinishMeta, RecordingInfo } from '../shared/types';
+
+type ProgressFn = (p: FinalizeProgress) => void;
 
 const VIDEO_EXT = new Set(['.mp4', '.webm', '.mkv']);
 
@@ -25,14 +28,56 @@ interface Sidecar {
 }
 
 export class RecordingStore {
-  readonly dir = path.join(app.getPath('videos'), 'Baltee Records');
+  // BALTEE_RECORDINGS_DIR is only for the developer self-test, so it never touches real recordings.
+  readonly dir = process.env.BALTEE_RECORDINGS_DIR || path.join(app.getPath('videos'), 'Baltee Records');
   private readonly rawDir = path.join(this.dir, '.raw');
   private readonly metaDir = path.join(this.dir, '.meta');
+  private readonly tmpDir = path.join(this.dir, '.tmp');
   private active = new Map<string, ActiveRec>();
+  private shrinkChild: ChildProcess | null = null;
+  private shrinkSkipped = false;
 
   async init(): Promise<void> {
     await fsp.mkdir(this.rawDir, { recursive: true });
     await fsp.mkdir(this.metaDir, { recursive: true });
+    await fsp.rm(this.tmpDir, { recursive: true, force: true }).catch(() => undefined);
+    await fsp.mkdir(this.tmpDir, { recursive: true });
+  }
+
+  /** User chose "keep full size" while Smart shrink was running. */
+  skipShrink(): void {
+    this.shrinkSkipped = true;
+    this.shrinkChild?.kill();
+  }
+
+  /**
+   * Re-encodes a saved H.264 recording at constant quality. Replaces the file
+   * only when that saves at least 8%; otherwise (or on skip/failure) the
+   * original is kept untouched. Returns the size before shrinking, or null.
+   */
+  private async shrink(file: string, meta: FinishMeta, onProgress: ProgressFn): Promise<number | null> {
+    const enc = await detectEncoder();
+    const info = await probe(file);
+    const tmp = path.join(this.tmpDir, `shrink-${Date.now()}.mp4`);
+    this.shrinkSkipped = false;
+    onProgress({ stage: 'shrink', percent: 0, etaSec: null, engine: enc.label });
+    const res = await runFfmpeg(
+      shrinkArgs({ input: file, output: tmp, encoder: enc.encoder, quality: meta.quality, hasAudio: info.hasAudio }),
+      {
+        totalMs: info.durationMs ?? meta.durationMs,
+        onSpawn: (c) => { this.shrinkChild = c; },
+        onProgress: (percent, etaSec) => onProgress({ stage: 'shrink', percent, etaSec, engine: enc.label }),
+      },
+    );
+    this.shrinkChild = null;
+    const before = await fileSize(file);
+    const after = await fileSize(tmp);
+    if (this.shrinkSkipped || res.code !== 0 || after === 0 || after > before * 0.92) {
+      await fsp.rm(tmp, { force: true });
+      return null;
+    }
+    await fsp.rename(tmp, file);
+    return before;
   }
 
   start(ext: string): string {
@@ -61,16 +106,20 @@ export class RecordingStore {
     await fsp.rm(rec.file, { force: true });
   }
 
-  async finish(id: string, meta: FinishMeta, onProgress: (p: number) => void): Promise<RecordingInfo> {
+  async finish(id: string, meta: FinishMeta, onProgress: ProgressFn): Promise<RecordingInfo> {
     const rec = this.active.get(id);
     if (!rec) throw new Error('Recording is not active');
     this.active.delete(id);
     await new Promise<void>((res) => rec.ws.end(() => res()));
-    return this.finalize(rec.file, meta, onProgress);
+    const saved = await this.finalize(rec.file, meta, onProgress);
+    if (!meta.shrink || saved.ext !== 'mp4') return saved;
+    const before = await this.shrink(saved.path, meta, onProgress).catch(() => null);
+    const info = await this.info(saved.path);
+    return info ? { ...info, ...(before ? { shrunkFrom: before } : {}) } : saved;
   }
 
   /** Turns a raw capture file into a clean, seekable video in the library. */
-  async finalize(raw: string, meta: Partial<FinishMeta> | null, onProgress: (p: number) => void): Promise<RecordingInfo> {
+  async finalize(raw: string, meta: Partial<FinishMeta> | null, onProgress: ProgressFn): Promise<RecordingInfo> {
     const stat = await fsp.stat(raw);
     const info = await probe(raw);
     const isH264 = info.videoCodec === 'h264';
@@ -83,7 +132,10 @@ export class RecordingStore {
     const args = isH264
       ? ['-y', '-fflags', '+genpts', '-i', raw, '-map', '0', '-c:v', 'copy', ...audioArgs, '-movflags', '+faststart', out]
       : ['-y', '-fflags', '+genpts', '-i', raw, '-map', '0', '-c', 'copy', out];
-    const res = await runFfmpeg(args, { totalMs: durationMs, onProgress: (p) => onProgress(p) });
+    const res = await runFfmpeg(args, {
+      totalMs: durationMs,
+      onProgress: (percent, etaSec) => onProgress({ stage: 'save', percent, etaSec }),
+    });
 
     if (res.code !== 0 || (await fileSize(out)) === 0) {
       // Remux failed: keep the raw file as-is rather than lose anything.

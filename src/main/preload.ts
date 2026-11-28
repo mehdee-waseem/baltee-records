@@ -1,6 +1,6 @@
 // Safe bridge between the UI and the main process (window.baltee).
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
-import type { BalteeApi } from '../shared/types';
+import type { BalteeApi, FinalizeProgress } from '../shared/types';
 
 function on<T>(channel: string) {
   return (cb: (value: T) => void) => {
@@ -18,7 +18,8 @@ const api: BalteeApi = {
   recChunk: (id, data) => ipcRenderer.invoke('rec:chunk', id, data),
   recFinish: (id, meta) => ipcRenderer.invoke('rec:finish', id, meta),
   recAbort: (id) => ipcRenderer.invoke('rec:abort', id),
-  onFinalizeProgress: on<number>('rec:finalize-progress'),
+  recSkipShrink: () => ipcRenderer.invoke('rec:skip-shrink'),
+  onFinalizeProgress: on<FinalizeProgress>('rec:finalize-progress'),
 
   setRecordingMode: (on, opts) => ipcRenderer.invoke('rec:mode', on, opts),
   onCursor: on('cursor'),

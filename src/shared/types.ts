@@ -25,13 +25,27 @@ export interface RecordingInfo {
   ext: string;
   /** Left over from a crash / unexpected exit and can be repaired. */
   recoverable?: boolean;
+  /** Size in bytes before Smart shrink, when it made the file smaller. */
+  shrunkFrom?: number;
 }
+
+export type RecordQuality = 'standard' | 'high' | 'max';
 
 export interface FinishMeta {
   durationMs: number;
   width: number;
   height: number;
   mime: string;
+  quality: RecordQuality;
+  /** Re-encode with constant-quality settings after saving to cut file size. */
+  shrink: boolean;
+}
+
+export interface FinalizeProgress {
+  stage: 'save' | 'shrink';
+  percent: number;
+  etaSec: number | null;
+  engine?: string;
 }
 
 export type ExportPreset = '1080p' | '4k';
@@ -102,7 +116,8 @@ export interface BalteeApi {
   recChunk(id: string, data: ArrayBuffer): Promise<void>;
   recFinish(id: string, meta: FinishMeta): Promise<RecordingInfo>;
   recAbort(id: string): Promise<void>;
-  onFinalizeProgress(cb: (percent: number) => void): Unsubscribe;
+  recSkipShrink(): Promise<void>;
+  onFinalizeProgress(cb: (p: FinalizeProgress) => void): Unsubscribe;
 
   setRecordingMode(on: boolean, opts: { hideWindow: boolean; followCursor: boolean }): Promise<void>;
   onCursor(cb: (p: CursorPoint) => void): Unsubscribe;

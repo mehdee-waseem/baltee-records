@@ -2,7 +2,7 @@
 // fastest working H.264 encoder (GPU first, CPU fallback) and building export args.
 import { spawn, ChildProcess } from 'node:child_process';
 import ffmpegStatic from 'ffmpeg-static';
-import type { EncoderInfo, ExportPreset } from '../shared/types';
+import type { EncoderInfo, ExportPreset, RecordQuality } from '../shared/types';
 
 export const ffmpegPath: string = String(ffmpegStatic ?? 'ffmpeg').replace('app.asar', 'app.asar.unpacked');
 
@@ -128,6 +128,47 @@ export function videoEncoderArgs(encoder: string, preset: ExportPreset): string[
   }
 }
 
+/**
+ * Smart shrink: the live recorder must spend a steady bitrate every second,
+ * even when the screen is still. Re-encoding at constant *quality* spends bits
+ * only where the picture changes, so slides and talking-over-a-screen get far
+ * smaller with no visible loss. Resolution, frame timing and the audio track
+ * (copied untouched) stay exactly as recorded.
+ */
+const SHRINK_Q: Record<RecordQuality, number> = { standard: 28, high: 26, max: 22 };
+
+export function shrinkArgs(opts: {
+  input: string; output: string; encoder: string; quality: RecordQuality; hasAudio: boolean;
+}): string[] {
+  const q = SHRINK_Q[opts.quality] ?? SHRINK_Q.high;
+  let video: string[];
+  switch (opts.encoder) {
+    case 'h264_nvenc':
+      video = ['-c:v', 'h264_nvenc', '-preset', 'p3', '-tune', 'hq', '-rc', 'vbr', '-cq', String(q), '-b:v', '0',
+        '-spatial-aq', '1', '-temporal-aq', '1', '-profile:v', 'high'];
+      break;
+    case 'h264_qsv':
+      video = ['-c:v', 'h264_qsv', '-preset', 'medium', '-global_quality', String(q), '-profile:v', 'high'];
+      break;
+    case 'h264_amf':
+      video = ['-c:v', 'h264_amf', '-quality', 'quality', '-rc', 'cqp', '-qp_i', String(q - 2), '-qp_p', String(q),
+        '-profile:v', 'high'];
+      break;
+    default:
+      video = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(q - 2), '-profile:v', 'high'];
+  }
+  return [
+    '-y', '-hwaccel', 'auto', '-i', opts.input,
+    '-map', '0:v:0',
+    ...(opts.hasAudio ? ['-map', '0:a:0', '-c:a', 'copy'] : []),
+    ...video,
+    '-pix_fmt', 'yuv420p',
+    '-fps_mode', 'passthrough',
+    '-movflags', '+faststart',
+    opts.output,
+  ];
+}
+
 /** atempo only accepts 0.5–2.0 per filter, so chain it for bigger speed-ups. */
 function atempoChain(speed: number): string {
   const parts: string[] = [];
@@ -149,6 +190,8 @@ export function buildExportArgs(opts: {
   // exactly 1920×1080 / 3840×2160. Very different shapes (1:1, 4:3) keep their shape.
   const diff = Math.abs(opts.width / opts.height / (bw / bh) - 1);
   if (diff > 0.005 && diff < 0.15) vf.push(`pad=${bw}:${bh}:(ow-iw)/2:(oh-ih)/2:color=black`);
+  // Rounding to even sizes leaves a tiny pixel-aspect skew; square pixels play right everywhere.
+  vf.push('setsar=1');
   if (opts.speed !== 1) vf.push(`setpts=PTS/${opts.speed}`);
   vf.push('format=yuv420p');
   const timelapse = opts.speed > 2;

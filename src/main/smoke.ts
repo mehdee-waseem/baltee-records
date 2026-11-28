@@ -1,6 +1,8 @@
 // Developer self-test. Only runs when BALTEE_SMOKE_DIR is set:
 //   BALTEE_SMOKE_DIR=out npx electron .            → screenshots of the main views
-//   BALTEE_SMOKE_RECORD=1 (also set)                → records ~5 s, saves, exports 1080p
+//   BALTEE_SMOKE_RECORD=1 (also set)                → records ~12 s (custom frame, 60 fps, zoom),
+//                                                     Smart shrink, then exports 1080p and 4K
+// Settings and recordings live under BALTEE_SMOKE_DIR, never the user's own folders.
 import { BrowserWindow } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,9 +41,10 @@ export async function runSmoke(win: BrowserWindow, quit: () => void): Promise<vo
 
     if (process.env.BALTEE_SMOKE_RECORD) {
       await js(`(() => { const s = JSON.parse(localStorage.getItem('baltee-settings-v1') || '{}');
-        Object.assign(s, { countdown: false, hide: true, fps: 30, aspect: 'source', zoom: true });
+        Object.assign(s, { countdown: false, hide: true, fps: 60, quality: 'high', shrink: true, aspect: 'custom', customRect: { x: 0.05, y: 0.08, w: 0.62, h: 0.72 }, zoom: true });
         localStorage.setItem('baltee-settings-v1', JSON.stringify(s)); location.reload(); })()`);
       await wait(4000);
+      await shot('4b-custom-frame');
       await js(`document.querySelector('#recBtn').click()`);
       await wait(2500);
       await js(`document.querySelector('#zoomIn').click(); document.querySelector('#zoomIn').click();`);
@@ -49,15 +52,17 @@ export async function runSmoke(win: BrowserWindow, quit: () => void): Promise<vo
       await shot('5-live');
       const hud = BrowserWindow.getAllWindows().find((w) => w.getTitle().includes('HUD'));
       if (hud) { fs.writeFileSync(path.join(dir, '5b-hud.png'), (await hud.webContents.capturePage()).toPNG()); console.log('[smoke] hud visible', hud.isVisible(), 'main minimized', win.isMinimized()); }
-      await wait(4000);
-      await wait(1500);
+      await wait(9000);
       await js(`document.querySelector('#stopBtn').click()`);
-      for (let i = 0; i < 40; i++) {
+      await wait(1800);
+      await shot('5c-saving');
+      for (let i = 0; i < 120; i++) {
         await wait(500);
         if (await js<boolean>(`!document.querySelector('#view-preview').hidden`)) break;
       }
       await wait(1500);
       await shot('6-preview');
+      console.log('[smoke] toast', await js(`document.querySelector('#toasts').innerText.replace(/\\n/g,' | ')`));
       console.log('[smoke] facts', await js(`document.querySelector('#previewFacts').innerText.replace(/\\n/g,' ')`));
       await js(`document.querySelector('#exportBtn').click()`);
       for (let i = 0; i < 120; i++) {

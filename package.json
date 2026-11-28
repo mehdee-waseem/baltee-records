@@ -1,7 +1,7 @@
 {
   "name": "baltee-records",
   "productName": "Baltee Records",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Clean, simple screen recorder for Windows with crystal-clear voice, zoom & framing, and 1080p / 4K export.",
   "main": "dist/main/main.js",
   "author": "Baltee",
@@ -11,7 +11,7 @@
     "build": "tsc -p tsconfig.main.json && tsc -p tsconfig.renderer.json && node scripts/copy-static.mjs",
     "start": "npm run build && electron .",
     "icon": "node scripts/make-icon.mjs",
-    "dist": "npm run build && electron-builder --win --x64",
+    "dist": "npm run build && electron-builder --win --x64 --publish never",
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit"
   },
   "build": {

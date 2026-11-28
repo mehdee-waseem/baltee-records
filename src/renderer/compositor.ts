@@ -1,9 +1,9 @@
 // Live zoom & framing. Reads raw screen frames, crops them to the chosen
-// aspect ratio, applies a smoothly eased zoom/pan, and emits a new video track
-// at a steady frame rate. Runs fine while the window is minimised.
-import type { Aspect } from './settings.js';
+// aspect ratio or custom region, applies a smoothly eased zoom/pan, and emits
+// a new video track at a steady frame rate. Runs fine while the window is minimised.
+import type { Aspect, Rect } from './settings.js';
 
-const RATIOS: Record<Exclude<Aspect, 'source'>, number> = {
+const RATIOS: Record<Exclude<Aspect, 'source' | 'custom'>, number> = {
   '16:9': 16 / 9,
   '9:16': 9 / 16,
   '1:1': 1,
@@ -13,13 +13,23 @@ const RATIOS: Record<Exclude<Aspect, 'source'>, number> = {
 export const ZOOM_STEPS = [1, 1.25, 1.5, 2, 2.5, 3, 4];
 export const MAX_ZOOM = 4;
 
+const FULL: Rect = { x: 0, y: 0, w: 1, h: 1 };
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-export function cropSize(sw: number, sh: number, aspect: Aspect): { width: number; height: number } {
+/** Output size for a source of sw×sh pixels. */
+export function cropSize(sw: number, sh: number, aspect: Aspect, rect: Rect = FULL): { width: number; height: number } {
+  if (aspect === 'custom') return { width: even(sw * rect.w), height: even(sh * rect.h) };
   if (aspect === 'source') return { width: even(sw), height: even(sh) };
   const r = RATIOS[aspect];
   return sw / sh > r ? { width: even(sh * r), height: even(sh) } : { width: even(sw), height: even(sw / r) };
+}
+
+export interface CompositorOptions {
+  fps: number;
+  aspect: Aspect;
+  rect: Rect;
+  follow: boolean;
 }
 
 export class Compositor {
@@ -28,6 +38,8 @@ export class Compositor {
   readonly height: number;
   follow: boolean;
 
+  /** Area of the source we may show (fractions). Full screen for ratio presets. */
+  private readonly region: Rect;
   private readonly ratio: number;
   private readonly canvas: OffscreenCanvas;
   private readonly ctx: OffscreenCanvasRenderingContext2D;
@@ -40,31 +52,34 @@ export class Compositor {
   private last = performance.now();
   private zoom = 1;
   zoomTarget = 1;
-  private fx = 0.5;
-  private fy = 0.5;
-  private fxT = 0.5;
-  private fyT = 0.5;
+  private fx: number;
+  private fy: number;
+  private fxT: number;
+  private fyT: number;
   private cursor: { x: number; y: number } | null = null;
 
   static supported(): boolean {
     return typeof MediaStreamTrackProcessor !== 'undefined' && typeof MediaStreamTrackGenerator !== 'undefined';
   }
 
-  static async create(source: MediaStreamTrack, fps: number, aspect: Aspect, follow: boolean): Promise<Compositor> {
+  static async create(source: MediaStreamTrack, opts: CompositorOptions): Promise<Compositor> {
     const reader = new MediaStreamTrackProcessor({ track: source, maxBufferSize: 2 }).readable.getReader();
     const first = await reader.read();
     if (first.done || !first.value) throw new Error('No video frames from the selected source');
-    return new Compositor(reader, first.value, fps, aspect, follow);
+    return new Compositor(reader, first.value, opts);
   }
 
-  private constructor(reader: ReadableStreamDefaultReader<VideoFrame>, first: VideoFrame, fps: number, aspect: Aspect, follow: boolean) {
+  private constructor(reader: ReadableStreamDefaultReader<VideoFrame>, first: VideoFrame, opts: CompositorOptions) {
     this.reader = reader;
     this.frame = first;
-    this.follow = follow;
-    const { width, height } = cropSize(first.displayWidth, first.displayHeight, aspect);
+    this.follow = opts.follow;
+    this.region = opts.aspect === 'custom' ? { ...opts.rect } : { ...FULL };
+    const { width, height } = cropSize(first.displayWidth, first.displayHeight, opts.aspect, opts.rect);
     this.width = width;
     this.height = height;
     this.ratio = width / height;
+    this.fx = this.fxT = this.region.x + this.region.w / 2;
+    this.fy = this.fyT = this.region.y + this.region.h / 2;
     this.canvas = new OffscreenCanvas(width, height);
     const ctx = this.canvas.getContext('2d', { alpha: false, desynchronized: true });
     if (!ctx) throw new Error('Canvas not available');
@@ -74,7 +89,7 @@ export class Compositor {
     this.track = new MediaStreamTrackGenerator({ kind: 'video' });
     this.writer = this.track.writable.getWriter();
     void this.pump();
-    this.timer = window.setInterval(() => this.tick(), 1000 / fps);
+    this.timer = window.setInterval(() => this.tick(), 1000 / opts.fps);
     this.tick();
   }
 
@@ -91,13 +106,17 @@ export class Compositor {
 
   /** Visible part of the source, in source pixels, for a given zoom/focus. */
   private viewRect(sw: number, sh: number, zoom: number, fx: number, fy: number) {
+    const rx = this.region.x * sw;
+    const ry = this.region.y * sh;
+    const rw = this.region.w * sw;
+    const rh = this.region.h * sh;
     let cw: number;
     let ch: number;
-    if (sw / sh > this.ratio) { ch = sh; cw = sh * this.ratio; } else { cw = sw; ch = sw / this.ratio; }
+    if (rw / rh > this.ratio) { ch = rh; cw = rh * this.ratio; } else { cw = rw; ch = rw / this.ratio; }
     const vw = cw / zoom;
     const vh = ch / zoom;
-    const cx = clamp(fx * sw, vw / 2, sw - vw / 2);
-    const cy = clamp(fy * sh, vh / 2, sh - vh / 2);
+    const cx = clamp(fx * sw, rx + vw / 2, rx + rw - vw / 2);
+    const cy = clamp(fy * sh, ry + vh / 2, ry + rh - vh / 2);
     return { x: cx - vw / 2, y: cy - vh / 2, w: vw, h: vh };
   }
 
@@ -114,9 +133,7 @@ export class Compositor {
     this.fx += (this.fxT - this.fx) * kf;
     this.fy += (this.fyT - this.fy) * kf;
 
-    const sw = f.displayWidth;
-    const sh = f.displayHeight;
-    const r = this.viewRect(sw, sh, this.zoom, this.fx, this.fy);
+    const r = this.viewRect(f.displayWidth, f.displayHeight, this.zoom, this.fx, this.fy);
     try {
       this.ctx.drawImage(f, r.x, r.y, r.w, r.h, 0, 0, this.width, this.height);
       const out = new VideoFrame(this.canvas, { timestamp: Math.round(now * 1000) });
@@ -127,6 +144,11 @@ export class Compositor {
     }
   }
 
+  private center(): void {
+    this.fxT = this.region.x + this.region.w / 2;
+    this.fyT = this.region.y + this.region.h / 2;
+  }
+
   setZoom(z: number): void {
     const prev = this.zoomTarget;
     this.zoomTarget = clamp(z, 1, MAX_ZOOM);
@@ -134,7 +156,7 @@ export class Compositor {
       this.fxT = this.cursor.x;
       this.fyT = this.cursor.y;
     }
-    if (this.zoomTarget <= 1.001) { this.fxT = 0.5; this.fyT = 0.5; }
+    if (this.zoomTarget <= 1.001) this.center();
   }
 
   zoomIn(): void {
@@ -166,10 +188,10 @@ export class Compositor {
     let ny = cy;
     if (x > cx + hw) nx = x - hw; else if (x < cx - hw) nx = x + hw;
     if (y > cy + hh) ny = y - hh; else if (y < cy - hh) ny = y + hh;
-    const minX = view.w / sw / 2;
-    const minY = view.h / sh / 2;
-    this.fxT = clamp(nx, minX, 1 - minX);
-    this.fyT = clamp(ny, minY, 1 - minY);
+    const halfW = view.w / sw / 2;
+    const halfH = view.h / sh / 2;
+    this.fxT = clamp(nx, this.region.x + halfW, this.region.x + this.region.w - halfW);
+    this.fyT = clamp(ny, this.region.y + halfH, this.region.y + this.region.h - halfH);
   }
 
   /** Point clicked on the (already zoomed) preview becomes the new focus. */
