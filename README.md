@@ -5,6 +5,10 @@
 <h1 align="center">Baltee Records</h1>
 <p align="center"><b>Clear screen. Clear voice.</b> A simple Windows screen recorder for lessons, tutorials and sessions.</p>
 
+<p align="center">
+  <img src="assets/screenshot.webp" width="860" alt="Baltee Records main window: screen preview, record button, microphone and system sound, motion, framing and voice settings">
+</p>
+
 ---
 
 ## Download & install
